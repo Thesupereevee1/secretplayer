@@ -1,6 +1,6 @@
+
 package eevee.secretplayer.mixin;
 
-import com.mojang.authlib.GameProfile;
 import eevee.secretplayer.SecretPlayer;
 import eevee.secretplayer.SecretPlayerState;
 import io.netty.channel.ChannelFutureListener;
@@ -22,8 +22,13 @@ import java.util.List;
 
 @Mixin(ServerCommonPacketListenerImpl.class)
 public abstract class ServerPacketFilterMixin {
-    @Shadow @Final protected Connection connection;
-    @Shadow protected abstract GameProfile playerProfile();
+
+    @Shadow
+    @Final
+    protected Connection connection;
+
+    @Shadow
+    protected abstract com.mojang.authlib.GameProfile playerProfile();
 
     @Inject(
             method = "send(Lnet/minecraft/network/protocol/Packet;)V",
@@ -34,8 +39,12 @@ public abstract class ServerPacketFilterMixin {
             Packet<?> packet,
             CallbackInfo ci
     ) {
-        if (secretplayer$filter(packet, null)) {
+        ClientboundPlayerInfoUpdatePacket replacement =
+                secretplayer$filter(packet);
+
+        if (replacement != null) {
             ci.cancel();
+            connection.send(replacement);
         }
     }
 
@@ -49,52 +58,57 @@ public abstract class ServerPacketFilterMixin {
             ChannelFutureListener listener,
             CallbackInfo ci
     ) {
-        if (secretplayer$filter(packet, listener)) {
+        ClientboundPlayerInfoUpdatePacket replacement =
+                secretplayer$filter(packet);
+
+        if (replacement != null) {
             ci.cancel();
+            connection.send(replacement, listener);
         }
     }
 
-    private boolean secretplayer$filter(
-            Packet<?> packet,
-            ChannelFutureListener listener
+    private ClientboundPlayerInfoUpdatePacket secretplayer$filter(
+            Packet<?> packet
     ) {
         if (!(packet instanceof ClientboundPlayerInfoUpdatePacket update)) {
-            return false;
+            return null;
         }
 
         MinecraftServer server = SecretPlayer.SERVER;
-        if (server == null) return false;
-
-        ServerPlayer viewer =
-                server.getPlayerList().getPlayer(playerProfile().id());
-
-        if (viewer != null
-                && Commands.LEVEL_GAMEMASTERS.check(viewer.permissions())
-                && !SecretPlayer.hideFromOperators(server)) {
-            return false;
+        if (server == null) {
+            return null;
         }
+
+        if (!SecretPlayer.hideTab(server)) {
+            return null;
+        }
+
+        var viewerProfile = playerProfile();
+        var viewerId = viewerProfile.id();
+
+        ServerPlayer viewer = server.getPlayerList().getPlayer(viewerId);
 
         List<ClientboundPlayerInfoUpdatePacket.Entry> filtered =
                 update.entries().stream()
                         .filter(entry ->
                                 !SecretPlayerState.HIDDEN.contains(entry.profileId())
-                                        || entry.profileId().equals(playerProfile().id()))                        .toList();
+                                        || entry.profileId().equals(viewerId)
+                        )
+                        .toList();
 
         if (filtered.size() == update.entries().size()) {
-            return false;
-        }
-
-        if (filtered.isEmpty()) {
-            return true;
+            return null;
         }
 
         ClientboundPlayerInfoUpdatePacket replacement =
-                new ClientboundPlayerInfoUpdatePacket(update.actions(), List.of());
+                new ClientboundPlayerInfoUpdatePacket(
+                        update.actions(),
+                        List.<ServerPlayer>of()
+                );
 
-        ((PlayerInfoUpdatePacketAccessor) replacement)
+        ((PlayerInfoUpdatePacketAccessor) (Object) replacement)
                 .secretplayer$setEntries(filtered);
 
-        connection.send(replacement, listener);
-        return true;
+        return replacement;
     }
 }

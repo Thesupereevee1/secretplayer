@@ -1,3 +1,4 @@
+
 package eevee.secretplayer.mixin;
 
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
@@ -9,7 +10,6 @@ import java.util.List;
 
 @Mixin(ClientboundPlayerInfoUpdatePacket.class)
 public interface PlayerInfoUpdatePacketAccessor {
-
     @Mutable
     @Accessor("entries")
     void secretplayer$setEntries(
