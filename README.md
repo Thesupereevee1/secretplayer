@@ -13,10 +13,8 @@
 
 ### Commands
 
-- `/secretplayer hide <player>` — Hide an online player.
-- `/secretplayer show <player>` — Restore an online player's visibility.
-- `/secretplayer uuid hide <UUID>` — Hide a player by UUID, even when offline.
-- `/secretplayer uuid show <UUID>` — Restore visibility by UUID.
+- `/secretplayer hide <player>` — Hide a player by name. Works for both online and offline players (offline names are resolved to UUIDs via the Mojang profile service).
+- `/secretplayer show <player>` — Restore a player's visibility by name. Works for both online and offline players.
 
 Commands require operator-level permission.
 
